@@ -1,36 +1,17 @@
-const pkg = require('node-sqlite3-wasm');
-const { Database } = pkg;
-const { initDb, DB_PATH } = require('./db');
+require('dotenv').config();
+const { initDb, run, all } = require('./db');
 
-let attempts = 0;
-const tryRun = () => {
-  attempts++;
-  try {
-    const instance = new Database(DB_PATH);
-    const db = initDb(instance);
-    runSeed(db);
-  } catch (e) {
-    if (attempts < 40) return setTimeout(tryRun, 50);
-    console.error('Failed to init DB:', e.message);
-    process.exit(1);
-  }
-};
-
-function runSeed(db) {
+async function seed() {
+  await initDb();
   console.log('🌱  Seeding database...');
 
-  db.exec(`
-    DELETE FROM activity_log;
-    DELETE FROM applications;
-    DELETE FROM jobs;
-    DELETE FROM candidates;
-  `);
+  // Clear existing
+  await run('DELETE FROM activity_log');
+  await run('DELETE FROM applications');
+  await run('DELETE FROM jobs');
+  await run('DELETE FROM candidates');
 
-  // ── Candidates ──────────────────────────────────────────────
-  const insC = db.prepare(`
-    INSERT INTO candidates (name,email,phone,resume_url,current_company,experience,notes)
-    VALUES (?,?,?,?,?,?,?)
-  `);
+  // Candidates
   const candidates = [
     ['Arjun Sharma',   'arjun.sharma@gmail.com',  '+91 98765 43210', 'https://drive.google.com/resume/arjun',  'Infosys',    4, 'Strong React background, looking for senior roles'],
     ['Priya Mehta',    'priya.mehta@outlook.com',  '+91 87654 32109', 'https://drive.google.com/resume/priya',  'TCS',        6, 'Data analytics expert, Python & SQL proficient'],
@@ -41,24 +22,30 @@ function runSeed(db) {
     ['Rahul Gupta',    'rahul.gupta@hotmail.com',  '+91 32109 87654', '',                                        'Cognizant',  7, 'DevOps engineer, AWS certified'],
     ['Meera Patel',    'meera.patel@gmail.com',    '+91 21098 76543', 'https://drive.google.com/resume/meera',  'Freshworks', 4, 'Business analyst, strong communication'],
   ];
-  const cIds = candidates.map(c => insC.run(c).lastInsertRowid);
+  const cIds = [];
+  for (const c of candidates) {
+    const r = await run('INSERT INTO candidates (name,email,phone,resume_url,current_company,experience,notes) VALUES (?,?,?,?,?,?,?)', c);
+    cIds.push(r.lastInsertRowid);
+  }
 
-  // ── Jobs ─────────────────────────────────────────────────────
-  const insJ = db.prepare(`INSERT INTO jobs (title,client_name,status) VALUES (?,?,?)`);
+  // Jobs
   const jobs = [
-    ['Senior Data Analyst',  'Wisecor',   'Open'],
-    ['React Developer',      'Sceniuz',   'Open'],
-    ['ML Engineer',          'DataLumin', 'Open'],
-    ['Product Manager',      'Diagonal',  'Open'],
-    ['DevOps Engineer',      'Wisecor',   'Open'],
-    ['Business Analyst',     'Sceniuz',   'Closed'],
-    ['Frontend Developer',   'DataLumin', 'Open'],
-    ['Data Scientist',       'Diagonal',  'Open'],
+    ['Senior Data Analyst', 'Wisecor',   'Open'],
+    ['React Developer',     'Sceniuz',   'Open'],
+    ['ML Engineer',         'DataLumin', 'Open'],
+    ['Product Manager',     'Diagonal',  'Open'],
+    ['DevOps Engineer',     'Wisecor',   'Open'],
+    ['Business Analyst',    'Sceniuz',   'Closed'],
+    ['Frontend Developer',  'DataLumin', 'Open'],
+    ['Data Scientist',      'Diagonal',  'Open'],
   ];
-  const jIds = jobs.map(j => insJ.run(j).lastInsertRowid);
+  const jIds = [];
+  for (const j of jobs) {
+    const r = await run('INSERT INTO jobs (title,client_name,status) VALUES (?,?,?)', j);
+    jIds.push(r.lastInsertRowid);
+  }
 
-  // ── Applications ─────────────────────────────────────────────
-  const insA = db.prepare(`INSERT INTO applications (candidate_id,job_id,stage) VALUES (?,?,?)`);
+  // Applications
   const apps = [
     [cIds[0], jIds[0], 'Interview 2'],
     [cIds[1], jIds[0], 'Offer'],
@@ -73,10 +60,13 @@ function runSeed(db) {
     [cIds[4], jIds[2], 'Interview 2'],
     [cIds[6], jIds[7], 'Hired'],
   ];
-  const aIds = apps.map(a => insA.run(a).lastInsertRowid);
+  const aIds = [];
+  for (const a of apps) {
+    const r = await run('INSERT INTO applications (candidate_id,job_id,stage) VALUES (?,?,?)', a);
+    aIds.push(r.lastInsertRowid);
+  }
 
-  // ── Activity Logs ─────────────────────────────────────────────
-  const insL = db.prepare(`INSERT INTO activity_log (application_id,note) VALUES (?,?)`);
+  // Activity logs
   const logs = [
     [aIds[0],  'Candidate responded positively. Strong React & Python skills noted.'],
     [aIds[0],  'Second interview scheduled with Wisecor technical panel.'],
@@ -88,13 +78,17 @@ function runSeed(db) {
     [aIds[10], 'Strong candidate. Cleared coding round with 90% score.'],
     [aIds[11], 'Offer accepted. ₹22 LPA. Start date confirmed.'],
   ];
-  logs.forEach(l => insL.run(l));
+  for (const l of logs) {
+    await run('INSERT INTO activity_log (application_id,note) VALUES (?,?)', l);
+  }
 
   console.log(`✅  Seeded:
   · ${cIds.length} candidates
-  · ${jIds.length} jobs  (Wisecor, Sceniuz, DataLumin, Diagonal)
+  · ${jIds.length} jobs (Wisecor, Sceniuz, DataLumin, Diagonal)
   · ${aIds.length} applications
-  · ${logs.length} activity logs\n🎉  Database ready!\n`);
+  · ${logs.length} activity logs
+🎉  Done!`);
+  process.exit(0);
 }
 
-tryRun();
+seed().catch(e => { console.error('Seed failed:', e.message); process.exit(1); });

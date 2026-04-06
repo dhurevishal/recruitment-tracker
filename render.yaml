@@ -1,32 +1,18 @@
-# render.yaml — Render Blueprint
-# Docs: https://render.com/docs/blueprint-spec
-#
-# This file lets you deploy the entire app by connecting your GitHub repo
-# to Render and clicking "New Blueprint Instance".
-
 services:
   - type: web
     name: recruitment-tracker
     runtime: node
-    plan: free                         # upgrade to "starter" ($7/mo) for always-on
-
-    # Render runs these from the repo root
+    plan: free
     buildCommand: |
       cd backend && npm install --omit=dev
       cd ../frontend && npm install && npm run build
     startCommand: node backend/server.js
-
-    # Environment variables
     envVars:
       - key: NODE_ENV
         value: production
-      - key: DATA_DIR
-        value: /data                   # matches the disk mountPath below
       - key: PORT
-        value: 10000                   # Render's default; can leave as-is
-
-    # Persistent disk — keeps recruitment.db across deploys & restarts
-    disk:
-      name: recruittrack-data
-      mountPath: /data
-      sizeGB: 1                        # 1 GB is plenty for SQLite; free tier allows 1 GB
+        value: 10000
+      - key: TURSO_URL
+        value: libsql://recruitment-tracker-dhurevishal.aws-ap-south-1.turso.io
+      - key: TURSO_TOKEN
+        value: eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3NzU0NzUyMjgsImlkIjoiMDE5ZDYyOTEtNDYwMS03MDkyLTkyZWEtYWViNWY0NGZjMmI2IiwicmlkIjoiZjgzMDg2Y2UtMzBlOS00NTZlLWJiYmYtMjM4M2U1MGQ3MDliIn0.wCGLaqSES3ZAb36tPxBsV2-CzjypQhDp2LEMBfa3rOTSrt1VroBNsGtKBjbjkA6AJcaAU1PyZItRrWxa0fkAAQ

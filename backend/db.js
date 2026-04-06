@@ -1,16 +1,20 @@
-const path = require('path');
+const { createClient } = require('@libsql/client');
 
-// On Render, DATA_DIR points to the persistent disk mount (e.g. /data).
-// Locally it falls back to the backend directory so nothing changes for dev.
-const DATA_DIR = process.env.DATA_DIR || __dirname;
-const DB_PATH  = path.join(DATA_DIR, 'recruitment.db');
+let client = null;
 
-let db = null;
+function getDb() {
+  if (!client) throw new Error('Database not initialised. Call initDb() first.');
+  return client;
+}
 
-function initDb(instance) {
-  db = instance;
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;`);
-  db.exec(`
+async function initDb() {
+  client = createClient({
+    url:       process.env.TURSO_URL   || 'file:./recruitment.db',
+    authToken: process.env.TURSO_TOKEN || undefined,
+  });
+
+  // Create schema
+  await client.executeMultiple(`
     CREATE TABLE IF NOT EXISTS candidates (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -50,13 +54,27 @@ function initDb(instance) {
       FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE
     );
   `);
-  console.log('✅ Database ready:', DB_PATH);
-  return db;
+
+  console.log('✅ Database ready');
+  return client;
 }
 
-function getDb() {
-  if (!db) throw new Error('Database not ready yet');
-  return db;
+// Helper: run a SELECT and return all rows as plain objects
+async function all(sql, args = []) {
+  const result = await client.execute({ sql, args });
+  return result.rows.map(r => ({ ...r }));
 }
 
-module.exports = { initDb, getDb, DB_PATH };
+// Helper: run a SELECT and return first row or null
+async function get(sql, args = []) {
+  const result = await client.execute({ sql, args });
+  return result.rows.length ? { ...result.rows[0] } : null;
+}
+
+// Helper: run INSERT/UPDATE/DELETE, return { lastInsertRowid, changes }
+async function run(sql, args = []) {
+  const result = await client.execute({ sql, args });
+  return { lastInsertRowid: Number(result.lastInsertRowid), changes: result.rowsAffected };
+}
+
+module.exports = { initDb, getDb, all, get, run };
