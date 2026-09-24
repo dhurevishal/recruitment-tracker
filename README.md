@@ -1,131 +1,88 @@
-# 🎯 RecruitTrack — Recruitment Tracker MVP
+# Habit Tracker
 
-Full-stack recruitment pipeline tracker: React + Node.js/Express + SQLite (via WebAssembly — no native build tools needed).
+A clean, self-hosted habit tracker for you and your friends. Configure your own
+habits, group them into categories (Health, Work, Study, …), tick them off each
+day, and see your streaks and analytics.
 
-## Folder Structure
+- **Daily view** — check off habits (or count towards a goal, e.g. 8 glasses of water).
+- **Monthly view** — a calendar grid of every habit × every day; click cells to edit past days.
+- **Analytics** — completion rate, streaks, per-category breakdown, and a daily trend chart.
+- **Manage** — create/edit/archive habits and categories, with per-category colours.
+- **Profiles** — lightweight per-name profiles so friends each get their own data.
 
-```
-recruitment-tracker/
-├── backend/
-│   ├── routes/
-│   │   ├── candidates.js     CRUD + search
-│   │   ├── jobs.js           CRUD + filter
-│   │   ├── applications.js   Pipeline tracking + auto activity log
-│   │   ├── activityLog.js    Notes per application
-│   │   └── dashboard.js      Aggregated stats
-│   ├── db.js                 SQLite schema + connection
-│   ├── server.js             Express entry point
-│   ├── seed.js               Sample data (8 candidates, 8 jobs, 12 apps)
-│   └── package.json
-├── frontend/
-│   ├── public/index.html
-│   └── src/
-│       ├── components/UI.jsx     Shared UI: modals, badges, loading
-│       ├── pages/
-│       │   ├── Dashboard.jsx     Stats, pipeline bar, top clients
-│       │   ├── Candidates.jsx    Table + search + detail view
-│       │   ├── Jobs.jsx          Table + filter by status
-│       │   ├── Pipeline.jsx      Table + Kanban board + notes panel
-│       │   └── ActivityLog.jsx   Timestamped log feed
-│       ├── api.js                API helpers
-│       ├── App.jsx               Sidebar nav + page routing
-│       └── index.css             Dark theme design system
-└── README.md
-```
+## Tech
 
-## Quick Start
+- **Backend:** Node.js + Express + **SQLite** (`better-sqlite3`).
+- **Frontend:** plain HTML/CSS/JS + [Chart.js] — no build step.
+- The Express server serves the API *and* the static frontend, so it's a single service.
 
-### Prerequisites
-- Node.js v18+  (no Python, no C++ compiler needed — SQLite runs as WASM)
-
-### Step 1 — Install dependencies
+## Run locally
 
 ```bash
-cd backend  && npm install
-cd ../frontend && npm install
-```
+# install backend deps
+npm run install:backend
 
-### Step 2 — Seed the database
-
-```bash
-cd backend
+# (optional) seed a demo profile with sample habits + history
 npm run seed
-```
 
-Loads: 8 candidates, 8 jobs across Wisecor / Sceniuz / DataLumin / Diagonal, 12 applications, 9 activity log entries.
-
-### Step 3 — Start the backend (Terminal 1)
-
-```bash
-cd backend
-npm start          # production
-# or
-npm run dev        # auto-reload with nodemon
-```
-
-API runs at **http://localhost:5000**
-
-### Step 4 — Start the frontend (Terminal 2)
-
-```bash
-cd frontend
+# start the server
 npm start
+# → http://localhost:5000
 ```
 
-App runs at **http://localhost:3000** — requests are automatically proxied to the backend.
+The database is created automatically at `backend/data/habits.db`. Set the
+`DB_PATH` env var to store it elsewhere.
 
----
+## Deploy to Render
 
-## API Reference
+This repo includes a `render.yaml` blueprint.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/health` | Health check |
-| GET | `/api/dashboard` | Stats, stage breakdown, activity feed |
-| GET | `/api/candidates?search=` | List / search candidates |
-| POST | `/api/candidates` | Create candidate |
-| GET/PUT/DELETE | `/api/candidates/:id` | Read / update / delete |
-| GET | `/api/jobs?status=Open` | List / filter jobs |
-| POST | `/api/jobs` | Create job |
-| GET/PUT/DELETE | `/api/jobs/:id` | Read / update / delete |
-| GET | `/api/applications?stage=&job_id=` | List / filter pipeline |
-| POST | `/api/applications` | Link candidate to job |
-| GET/PUT/DELETE | `/api/applications/:id` | Read (with log) / update stage / delete |
-| GET | `/api/activity-log?application_id=` | Get logs |
-| POST | `/api/activity-log` | Add note |
-| DELETE | `/api/activity-log/:id` | Delete log entry |
+1. Push to GitHub and create a new **Web Service** on Render from this repo
+   (or use *New → Blueprint* and point it at the repo).
+2. Render uses:
+   - **Build:** `cd backend && npm install`
+   - **Start:** `node backend/server.js`
+3. Open the service URL — the app is served from the same port.
 
----
+### ⚠️ Data persistence on Render
 
-## Features
+Render's **free tier has an ephemeral filesystem** — the SQLite file is wiped on
+every deploy and on the automatic restarts free instances receive. That's fine
+for trying it out, but you'll lose history.
 
-| Feature | Details |
-|---------|---------|
-| Dashboard | Stat cards, pipeline bar chart, top clients, recent activity |
-| Candidates | Add / edit / delete, live search, detail modal with applications |
-| Jobs | Add / edit / delete, filter Open/Closed, applicants per job |
-| Pipeline — Table | Inline stage dropdown, notes panel, delete |
-| Pipeline — Kanban | Drag-free board, click card to open notes panel |
-| Activity Log | Auto-logged on stage moves + manual notes, timestamped |
+To keep data permanently:
 
----
+1. Attach a **persistent disk** (a paid feature) — in the dashboard under
+   *Settings → Disks*, mount it at `/data`.
+2. Set an env var `DB_PATH=/data/habits.db`.
 
-## Data Model
+The `render.yaml` has both of these ready to uncomment.
 
-```
-Candidate   id · name · email · phone · resume_url · current_company · experience · notes
-Job         id · title · client_name · status (Open|Closed)
-Application id · candidate_id · job_id · stage · status · last_updated
-ActivityLog id · application_id · note · timestamp
-```
+## Configuration
 
-**Pipeline stages:** Applied → Screening → Interview 1 → Interview 2 → Offer → Hired | Rejected
+| Env var     | Default                     | Description                                  |
+|-------------|-----------------------------|----------------------------------------------|
+| `PORT`      | `5000`                      | Port the server listens on (Render sets this) |
+| `DB_PATH`   | `backend/data/habits.db`    | Where the SQLite file lives                   |
 
----
+## API overview
 
-## Tech Notes
+| Method | Path                                   | Purpose                          |
+|--------|----------------------------------------|----------------------------------|
+| GET/POST | `/api/users`                         | List / create-or-login a profile |
+| GET/POST | `/api/users/:id/categories`          | List / create categories         |
+| PUT/DELETE | `/api/categories/:id`              | Edit / delete a category         |
+| GET/POST | `/api/users/:id/habits`              | List / create habits             |
+| PUT/DELETE | `/api/habits/:id`                  | Edit / delete a habit            |
+| POST   | `/api/habits/:id/logs`                 | Upsert a day's value (0 clears)  |
+| GET    | `/api/users/:id/day/:date`             | Daily tracker data               |
+| GET    | `/api/users/:id/month/:YYYY-MM`        | Monthly grid data                |
+| GET    | `/api/users/:id/analytics?days=30`     | Analytics summary + series       |
 
-- **SQLite via `node-sqlite3-wasm`** — pure WebAssembly, works on any OS without build tools
-- WASM initialises in ~500 ms on first start; server waits for it before binding
-- Frontend uses React 18 with no UI framework — plain CSS variables for the dark theme
-- `proxy` in `frontend/package.json` routes `/api/*` calls to backend in development
+## Note
+
+Profiles have no passwords — anyone with the URL can pick any profile. It's built
+for a small, trusted circle of friends. Don't put sensitive data in it, and keep
+the URL private (or add real authentication before opening it up widely).
+
+[Chart.js]: https://www.chartjs.org/

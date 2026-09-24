@@ -1,18 +1,31 @@
 services:
   - type: web
-    name: recruitment-tracker
+    name: habit-tracker
     runtime: node
     plan: free
-    buildCommand: |
-      cd backend && npm install --omit=dev
-      cd ../frontend && npm install && npm run build
+    buildCommand: cd backend && npm install
     startCommand: node backend/server.js
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 10000
-      - key: TURSO_URL
-        value: libsql://recruitment-tracker-dhurevishal.aws-ap-south-1.turso.io
-      - key: TURSO_TOKEN
-        value: eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3NzU0NzUyMjgsImlkIjoiMDE5ZDYyOTEtNDYwMS03MDkyLTkyZWEtYWViNWY0NGZjMmI2IiwicmlkIjoiZjgzMDg2Y2UtMzBlOS00NTZlLWJiYmYtMjM4M2U1MGQ3MDliIn0.wCGLaqSES3ZAb36tPxBsV2-CzjypQhDp2LEMBfa3rOTSrt1VroBNsGtKBjbjkA6AJcaAU1PyZItRrWxa0fkAAQ
+
+    # ---------------------------------------------------------------------
+    # PERSISTENCE — read this before relying on your data.
+    #
+    # By default the app writes SQLite to backend/data/habits.db. On Render's
+    # FREE tier the filesystem is EPHEMERAL: that file is wiped on every deploy
+    # and on the periodic restarts free instances get. Good for trying it out,
+    # NOT for keeping long-term history.
+    #
+    # To keep data permanently, attach a persistent disk (a paid feature):
+    #   1. Uncomment the `disk:` block below (or add a disk in the dashboard).
+    #   2. Add an env var DB_PATH = /data/habits.db
+    # The app creates the file under the mounted disk and data survives deploys.
+    # ---------------------------------------------------------------------
+    # disk:
+    #   name: habit-data
+    #   mountPath: /data
+    #   sizeGB: 1
+    # envVars additions when using the disk:
+    #   - key: DB_PATH
+    #     value: /data/habits.db

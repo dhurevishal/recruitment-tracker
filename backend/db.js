@@ -1,80 +1,66 @@
-const { createClient } = require('@libsql/client');
+const path = require('path');
+const fs = require('fs');
+const Database = require('better-sqlite3');
 
-let client = null;
+// DB_PATH lets you point at a persistent disk on Render (see README).
+// Defaults to a file next to the backend so local dev "just works".
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'habits.db');
 
-function getDb() {
-  if (!client) throw new Error('Database not initialised. Call initDb() first.');
-  return client;
-}
+// Make sure the parent directory exists (e.g. a mounted disk path).
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
-async function initDb() {
-  client = createClient({
-    url:       process.env.TURSO_URL   || 'file:./recruitment.db',
-    authToken: process.env.TURSO_TOKEN || undefined,
-  });
+const db = new Database(DB_PATH);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
 
-  // Create schema
-  await client.executeMultiple(`
-    CREATE TABLE IF NOT EXISTS candidates (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      email TEXT UNIQUE NOT NULL,
-      phone TEXT,
-      resume_url TEXT,
-      current_company TEXT,
-      experience INTEGER DEFAULT 0,
-      notes TEXT,
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
+function initDb() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      name       TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    CREATE TABLE IF NOT EXISTS jobs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      title TEXT NOT NULL,
-      client_name TEXT NOT NULL,
-      status TEXT DEFAULT 'Open',
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_users_name ON users (LOWER(name));
+
+    CREATE TABLE IF NOT EXISTS categories (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER NOT NULL,
+      name       TEXT NOT NULL,
+      color      TEXT NOT NULL DEFAULT '#6366f1',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+      UNIQUE (user_id, name)
     );
-    CREATE TABLE IF NOT EXISTS applications (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      candidate_id INTEGER NOT NULL,
-      job_id INTEGER NOT NULL,
-      stage TEXT DEFAULT 'Applied',
-      status TEXT DEFAULT 'Active',
-      last_updated TEXT DEFAULT (datetime('now')),
-      FOREIGN KEY (candidate_id) REFERENCES candidates(id) ON DELETE CASCADE,
-      FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
-      UNIQUE(candidate_id, job_id)
+
+    CREATE TABLE IF NOT EXISTS habits (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id      INTEGER NOT NULL,
+      category_id  INTEGER,
+      name         TEXT NOT NULL,
+      description  TEXT DEFAULT '',
+      type         TEXT NOT NULL DEFAULT 'check',   -- 'check' | 'count'
+      target_value REAL NOT NULL DEFAULT 1,          -- for 'count': daily goal
+      unit         TEXT DEFAULT '',                  -- e.g. 'glasses', 'min', 'pages'
+      active       INTEGER NOT NULL DEFAULT 1,
+      sort_order   INTEGER NOT NULL DEFAULT 0,
+      created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id)     REFERENCES users (id)      ON DELETE CASCADE,
+      FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL
     );
-    CREATE TABLE IF NOT EXISTS activity_log (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      application_id INTEGER NOT NULL,
-      note TEXT NOT NULL,
-      timestamp TEXT DEFAULT (datetime('now')),
-      FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE
+    CREATE INDEX IF NOT EXISTS idx_habits_user ON habits (user_id);
+
+    CREATE TABLE IF NOT EXISTS logs (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      habit_id   INTEGER NOT NULL,
+      log_date   TEXT NOT NULL,                      -- 'YYYY-MM-DD'
+      value      REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE,
+      UNIQUE (habit_id, log_date)
     );
+    CREATE INDEX IF NOT EXISTS idx_logs_habit_date ON logs (habit_id, log_date);
   `);
-
-  console.log('✅ Database ready');
-  return client;
 }
 
-// Helper: run a SELECT and return all rows as plain objects
-async function all(sql, args = []) {
-  const result = await client.execute({ sql, args });
-  return result.rows.map(r => ({ ...r }));
-}
-
-// Helper: run a SELECT and return first row or null
-async function get(sql, args = []) {
-  const result = await client.execute({ sql, args });
-  return result.rows.length ? { ...result.rows[0] } : null;
-}
-
-// Helper: run INSERT/UPDATE/DELETE, return { lastInsertRowid, changes }
-async function run(sql, args = []) {
-  const result = await client.execute({ sql, args });
-  return { lastInsertRowid: Number(result.lastInsertRowid), changes: result.rowsAffected };
-}
-
-module.exports = { initDb, getDb, all, get, run };
+module.exports = { db, initDb, DB_PATH };

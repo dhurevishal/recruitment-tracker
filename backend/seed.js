@@ -1,94 +1,73 @@
-require('dotenv').config();
-const { initDb, run, all } = require('./db');
+// Optional demo data so a fresh deploy has something to look at.
+// Run with: npm run seed   (from the backend folder, or `npm run seed` at root)
+const { db, initDb } = require('./db');
 
-async function seed() {
-  await initDb();
-  console.log('🌱  Seeding database...');
+initDb();
 
-  // Clear existing
-  await run('DELETE FROM activity_log');
-  await run('DELETE FROM applications');
-  await run('DELETE FROM jobs');
-  await run('DELETE FROM candidates');
-
-  // Candidates
-  const candidates = [
-    ['Arjun Sharma',   'arjun.sharma@gmail.com',  '+91 98765 43210', 'https://drive.google.com/resume/arjun',  'Infosys',    4, 'Strong React background, looking for senior roles'],
-    ['Priya Mehta',    'priya.mehta@outlook.com',  '+91 87654 32109', 'https://drive.google.com/resume/priya',  'TCS',        6, 'Data analytics expert, Python & SQL proficient'],
-    ['Rohan Desai',    'rohan.desai@gmail.com',    '+91 76543 21098', '',                                        'Wipro',      2, 'Fresh talent, eager learner'],
-    ['Sneha Kulkarni', 'sneha.k@yahoo.com',        '+91 65432 10987', 'https://drive.google.com/resume/sneha',  'HCL',        8, 'Project manager with PMP certification'],
-    ['Vikram Nair',    'vikram.nair@gmail.com',    '+91 54321 09876', 'https://linkedin.com/in/vikramnair',     'Accenture',  5, 'Full stack developer, Node + React'],
-    ['Ananya Bose',    'ananya.bose@gmail.com',    '+91 43210 98765', 'https://drive.google.com/resume/ananya', 'Freelancer', 3, 'UI/UX + frontend, Figma expert'],
-    ['Rahul Gupta',    'rahul.gupta@hotmail.com',  '+91 32109 87654', '',                                        'Cognizant',  7, 'DevOps engineer, AWS certified'],
-    ['Meera Patel',    'meera.patel@gmail.com',    '+91 21098 76543', 'https://drive.google.com/resume/meera',  'Freshworks', 4, 'Business analyst, strong communication'],
-  ];
-  const cIds = [];
-  for (const c of candidates) {
-    const r = await run('INSERT INTO candidates (name,email,phone,resume_url,current_company,experience,notes) VALUES (?,?,?,?,?,?,?)', c);
-    cIds.push(r.lastInsertRowid);
-  }
-
-  // Jobs
-  const jobs = [
-    ['Senior Data Analyst', 'Wisecor',   'Open'],
-    ['React Developer',     'Sceniuz',   'Open'],
-    ['ML Engineer',         'DataLumin', 'Open'],
-    ['Product Manager',     'Diagonal',  'Open'],
-    ['DevOps Engineer',     'Wisecor',   'Open'],
-    ['Business Analyst',    'Sceniuz',   'Closed'],
-    ['Frontend Developer',  'DataLumin', 'Open'],
-    ['Data Scientist',      'Diagonal',  'Open'],
-  ];
-  const jIds = [];
-  for (const j of jobs) {
-    const r = await run('INSERT INTO jobs (title,client_name,status) VALUES (?,?,?)', j);
-    jIds.push(r.lastInsertRowid);
-  }
-
-  // Applications
-  const apps = [
-    [cIds[0], jIds[0], 'Interview 2'],
-    [cIds[1], jIds[0], 'Offer'],
-    [cIds[2], jIds[1], 'Applied'],
-    [cIds[3], jIds[3], 'Hired'],
-    [cIds[4], jIds[1], 'Interview 1'],
-    [cIds[5], jIds[6], 'Screening'],
-    [cIds[6], jIds[4], 'Interview 1'],
-    [cIds[7], jIds[5], 'Rejected'],
-    [cIds[0], jIds[2], 'Screening'],
-    [cIds[1], jIds[7], 'Applied'],
-    [cIds[4], jIds[2], 'Interview 2'],
-    [cIds[6], jIds[7], 'Hired'],
-  ];
-  const aIds = [];
-  for (const a of apps) {
-    const r = await run('INSERT INTO applications (candidate_id,job_id,stage) VALUES (?,?,?)', a);
-    aIds.push(r.lastInsertRowid);
-  }
-
-  // Activity logs
-  const logs = [
-    [aIds[0],  'Candidate responded positively. Strong React & Python skills noted.'],
-    [aIds[0],  'Second interview scheduled with Wisecor technical panel.'],
-    [aIds[1],  'Offer letter sent. Package: ₹18 LPA. Awaiting acceptance.'],
-    [aIds[3],  'Candidate accepted offer. Joining date: 1st next month.'],
-    [aIds[4],  'First interview cleared. Good communication skills observed.'],
-    [aIds[6],  'Technical test sent. AWS scenario questions included.'],
-    [aIds[7],  'Rejected after final round. Better match found internally.'],
-    [aIds[10], 'Strong candidate. Cleared coding round with 90% score.'],
-    [aIds[11], 'Offer accepted. ₹22 LPA. Start date confirmed.'],
-  ];
-  for (const l of logs) {
-    await run('INSERT INTO activity_log (application_id,note) VALUES (?,?)', l);
-  }
-
-  console.log(`✅  Seeded:
-  · ${cIds.length} candidates
-  · ${jIds.length} jobs (Wisecor, Sceniuz, DataLumin, Diagonal)
-  · ${aIds.length} applications
-  · ${logs.length} activity logs
-🎉  Done!`);
-  process.exit(0);
+function upsertUser(name) {
+  const existing = db.prepare('SELECT * FROM users WHERE LOWER(name) = LOWER(?)').get(name);
+  if (existing) return existing;
+  const info = db.prepare('INSERT INTO users (name) VALUES (?)').run(name);
+  return db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
 }
 
-seed().catch(e => { console.error('Seed failed:', e.message); process.exit(1); });
+function ensureCategory(userId, name, color, order) {
+  const existing = db
+    .prepare('SELECT * FROM categories WHERE user_id = ? AND name = ?')
+    .get(userId, name);
+  if (existing) return existing;
+  const info = db
+    .prepare('INSERT INTO categories (user_id, name, color, sort_order) VALUES (?, ?, ?, ?)')
+    .run(userId, name, color, order);
+  return db.prepare('SELECT * FROM categories WHERE id = ?').get(info.lastInsertRowid);
+}
+
+function ensureHabit(userId, categoryId, name, type, target, unit, order) {
+  const existing = db
+    .prepare('SELECT * FROM habits WHERE user_id = ? AND name = ?')
+    .get(userId, name);
+  if (existing) return existing;
+  const info = db
+    .prepare(
+      `INSERT INTO habits (user_id, category_id, name, type, target_value, unit, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(userId, categoryId, name, type, target, unit, order);
+  return db.prepare('SELECT * FROM habits WHERE id = ?').get(info.lastInsertRowid);
+}
+
+const user = upsertUser('Demo');
+
+const health = ensureCategory(user.id, 'Health', '#22c55e', 0);
+const work = ensureCategory(user.id, 'Work', '#3b82f6', 1);
+const study = ensureCategory(user.id, 'Study', '#a855f7', 2);
+ensureCategory(user.id, 'Personal', '#f59e0b', 3);
+
+const habits = [
+  ensureHabit(user.id, health.id, 'Drink water', 'count', 8, 'glasses', 0),
+  ensureHabit(user.id, health.id, 'Exercise', 'check', 1, '', 1),
+  ensureHabit(user.id, health.id, 'Sleep 7+ hours', 'check', 1, '', 2),
+  ensureHabit(user.id, work.id, 'Deep work', 'count', 120, 'min', 3),
+  ensureHabit(user.id, work.id, 'Inbox zero', 'check', 1, '', 4),
+  ensureHabit(user.id, study.id, 'Read', 'count', 20, 'pages', 5),
+];
+
+// Backfill ~21 days of plausible logs
+const upsertLog = db.prepare(
+  `INSERT INTO logs (habit_id, log_date, value) VALUES (?, ?, ?)
+   ON CONFLICT (habit_id, log_date) DO UPDATE SET value = excluded.value`
+);
+for (let i = 0; i < 21; i++) {
+  const date = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+  for (const habit of habits) {
+    if (Math.random() < 0.72) {
+      const value =
+        habit.type === 'count'
+          ? Math.round(habit.target_value * (0.5 + Math.random()))
+          : 1;
+      upsertLog.run(habit.id, date, value);
+    }
+  }
+}
+
+console.log(`Seeded demo user "${user.id}" with ${habits.length} habits and sample logs.`);

@@ -1,14 +1,13 @@
 {
-  "name": "recruitment-tracker",
+  "name": "habit-tracker",
   "version": "1.0.0",
   "private": true,
+  "description": "A simple, clean habit tracker with daily & monthly views and analytics.",
   "scripts": {
-    "build": "cd frontend && npm install && npm run build",
+    "start": "node backend/server.js",
+    "dev": "cd backend && npm run dev",
     "install:backend": "cd backend && npm install",
-    "start": "cd backend && node server.js",
-    "seed": "cd backend && node seed.js",
-    "dev:backend": "cd backend && npm run dev",
-    "dev:frontend": "cd frontend && npm start"
+    "seed": "cd backend && npm run seed"
   },
   "engines": {
     "node": ">=18.0.0"

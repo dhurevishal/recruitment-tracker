@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Habit Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <!-- Login / profile picker -->
+  <div id="login" class="login-screen">
+    <div class="login-card">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>Habit Tracker</h1>
+      </div>
+      <p class="muted">Track daily habits, see your streaks and analytics. Pick a profile or create one — for you and your friends.</p>
+      <div id="user-list" class="user-list"></div>
+      <form id="login-form" class="login-form">
+        <input id="login-name" type="text" placeholder="Your name" autocomplete="off" maxlength="40" />
+        <button type="submit" class="btn btn-primary">Continue</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main app -->
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-dot"></span>
+        <strong>Habit Tracker</strong>
+      </div>
+      <nav class="tabs" id="tabs">
+        <button class="tab active" data-view="daily">Daily</button>
+        <button class="tab" data-view="monthly">Monthly</button>
+        <button class="tab" data-view="analytics">Analytics</button>
+        <button class="tab" data-view="manage">Manage</button>
+      </nav>
+      <div class="topbar-right">
+        <button id="theme-toggle" class="icon-btn" title="Toggle theme">◐</button>
+        <span id="current-user" class="user-chip"></span>
+        <button id="switch-user" class="btn btn-ghost">Switch</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <section id="view-daily" class="view"></section>
+      <section id="view-monthly" class="view hidden"></section>
+      <section id="view-analytics" class="view hidden"></section>
+      <section id="view-manage" class="view hidden"></section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/js/chart.umd.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
